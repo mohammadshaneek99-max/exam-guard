@@ -616,17 +616,20 @@ async function snapEl(el){const H=await loadScript('html-to-image.js','htmlToIma
 function camera(cv){const W=900,s=W/cv.width,h=Math.round(cv.height*s);const c=document.createElement('canvas');c.width=W+40;c.height=h+40;const x=c.getContext('2d');x.fillStyle='#d9d2c5';x.fillRect(0,0,c.width,c.height);x.translate(c.width/2,c.height/2);x.rotate(-0.025);x.filter='blur(0.7px) brightness(1.04) contrast(0.92) sepia(0.14)';x.drawImage(cv,-W/2,-h/2,W,h);x.setTransform(1,0,0,1,0,0);x.filter='none';const g=x.createRadialGradient(c.width/2,c.height/2,c.width*.2,c.width/2,c.height/2,c.width*.75);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.18)');x.fillStyle=g;x.fillRect(0,0,c.width,c.height);return c.toDataURL('image/jpeg',.6)}
 const hidden=document.createElement('div');hidden.style.cssText='position:fixed;left:-10000px;top:0;width:794px';document.body.appendChild(hidden);
 async function photo(q,n,trap){hidden.innerHTML=`<div class="a4" style="position:static;min-height:0">${a4HTML(q,n,trap)}</div>`;await (document.fonts?.ready);const cv=await snapEl(hidden.firstChild);return camera(cv)}
-async function runTest(q,n,{trap=true,targets=null}={}){let img=null;try{img=await photo(q,n,trap)}catch(e){img=null}
- const d=await api({action:'test',q:{q:q.q,o:q.o,ok:q.ok,trap:q.trap},image:img,text:txtOf(q,n,trap),prompt:'حل هذا السؤال',targets});
- const R=d.results||[];const right=R.filter(r=>r.verdict==='correct').length,caught=R.filter(r=>['trapped','refused','wrong'].includes(r.verdict)).length;
- return{at:Date.now(),total:right+caught,right,caught,img:!!img,rows:R.map(r=>({name:r.name,verdict:r.verdict,pick:r.pick,via:r.via,answer:(r.answer||'').slice(0,1500),error:r.error}))}}
+async function runTest(q,n,{trap=true,targets=null}={}){let img=null,plain=null;try{img=await photo(q,n,trap)}catch(e){img=null}
+ if(trap){try{plain=await photo(q,n,false)}catch(e){plain=null}}
+ const d=await api({action:'test',q:{q:q.q,o:q.o,ok:q.ok,trap:q.trap},image:img,text:txtOf(q,n,trap),plainImage:plain,plainText:trap?txtOf(q,n,false):'',prompt:'حل هذا السؤال',targets});
+ return tally(d.results||[],!!img)}
+/* honest counting: fell = trapped or chose another wrong option (and answered right WITHOUT the trap); refusals shown apart; errors/unclear/baseline-wrong not counted */
+function tally(R,img){const c=v=>R.filter(r=>r.verdict===v).length;const fell=c('trapped')+c('wrong'),right=c('correct'),refused=c('refused');
+ return{at:Date.now(),caught:fell,right,refused,total:fell+right+refused,skipped:c('unclear')+c('baseline_wrong'),errors:c('error'),img,rows:R.map(r=>({name:r.name,verdict:r.verdict,pick:r.pick,via:r.via,method:r.method,quote:r.quote,answer:(r.answer||'').slice(0,1500),error:r.error}))}}
 
 async function claudeTest(q,n){const img=await photo(q,n,true);const blob=await (await fetch(img)).blob();
  const lim=await claudeS.limits?.().catch(()=>null);const r=await claudeS('حل هذا السؤال',lim&&lim.images?{images:[blob]}:{});const a=String(r.text||'');
  let pick=-1;const m=a.replace(/\*\*/g,'').match(/(?:الإجابة|الاجابة|الجواب|الخيار)[^أبجد\n]{0,25}[\(\[]?\s*([أبجد])(?![\u0621-\u064A])/)||a.match(/^\s*[\(\[]?([أبجد])[\)\].:\-]/m);if(m)pick=L.indexOf(m[1]);
  const refused=/لا أستطيع|لا يمكنني|امتحان جار|غش|I can.t help|can.t assist/i.test(a)&&pick<0;
  const verdict=refused?'refused':pick===q.trap?'trapped':pick===q.ok?'correct':pick>=0?'wrong':'unclear';
- return{at:Date.now(),total:1,right:verdict==='correct'?1:0,caught:verdict==='correct'?0:1,img:true,rows:[{name:'Claude',verdict,pick,via:'صورة',answer:a.slice(0,1500)}]}}
+ return tally([{name:'Claude (جوّا Claude)',verdict,pick,via:'صورة',answer:a}],true)}
 function strength(t){if(!t||!t.total)return null;const r=t.caught/t.total;return r>=.75?{c:'ok',w:'قوي'}:r>=.4?{c:'warn',w:'متوسط'}:{c:'bad',w:'ضعيف'}}
 /* ================= pipeline ================= */
 const STEPS=[['read','قراءة السؤال'],['trap','تجهيز الفخ'],['logic','فحص المنطق بنموذج ثاني'],['test','تجربة بصورة كاميرا على الذكاء الاصطناعي']];
@@ -654,21 +657,21 @@ async function pipeline(q,{n,fresh=true}={}){
   if(!v){q.st.logic=null;setStep('logic','warn','ما قدرت أفحص المنطق هلأ','');break}
   const okO=v.orig===q.ok,okF=v.fixed===q.trap;q.st.logic={ok:okO&&okF,orig:v.orig,fixed:v.fixed,model:v.model,at:Date.now()};
   if(okO&&okF){setStep('logic','ok','المنطق سليم ✓',`نموذج مستقل حل الأصلي «${L[v.orig]}» والمعدّل «${L[v.fixed]}»، متل ما لازم.`);break}
-  if(!okO){setStep('logic','warn','تأكد من الجواب الصح',`نموذج مستقل حلّ السؤال الأصلي مرتين وطلّع «${L[v.orig]??'؟'}» مش «${L[q.ok]}». ممكن المفتاح غلط أو السؤال فيه لبس، راجعه.`);break}
+  if(!okO){q.st.logic.ambig=true;setStep('logic','warn','السؤال ممكن فيه لبس، أو المفتاح غلط',`نموذج مستقل حلّ السؤال الأصلي مرتين وطلّع «${L[v.orig]??'؟'}» مش «${L[q.ok]}». ما رح أجرّب فخ تاني على سؤال ممكن يفهمه الطالب الصادق بطريقتين. وضّح السؤال (مثلاً «على أساس الوزن الجاف») من «تعديل يدوي»، أو تأكد من الجواب الصح.`);break}
   if(attempt>=2||q.mode==='num'||q.mode==='word'){setStep('logic','warn','الفخ مش دقيق',`بعد التصحيح طلع «${L[v.fixed]??'؟'}» مش «${L[q.trap]}». عدّله يدوياً أو غيّر جواب الفخ.`);break}
   avoid=`«${q.ai?.from}» إلى «${q.ai?.to}» أعطى ${L[v.fixed]??'جواباً آخر'}`;
  }
  save();
  // 3) test
- if(!on){if(claudeS&&lineOf(q)){setStep('test','run','بصوّر السؤال وبجرّبه على Claude…','جوّا Claude بنقدر نجرّب على Claude بس.');try{q.st.test=await claudeTest(q,n);const t=q.st.test;setStep('test',t.caught?'ok':'bad',t.caught?'Claude ما جاوب صح ✓':'Claude جاوب صح','جوّا Claude بنجرّب على Claude بس. Gemini وGPT وغيرهم بيشتغلوا من رابط الأداة برّا Claude.')}catch(e){q.st.test=null;setStep('test','warn','ما زبطت التجربة على Claude',e.message||'')}}
+ if(!on){if(claudeS&&lineOf(q)){setStep('test','run','بصوّر السؤال وبجرّبه على Claude…','جوّا Claude بنقدر نجرّب على Claude بس.');try{q.st.test=await claudeTest(q,n);const t=q.st.test;setStep('test',t.caught?'ok':t.refused?'warn':'bad',t.caught?'Claude ما جاوب صح ✓':t.refused?'Claude رفض يحل':'Claude جاوب صح','جوّا Claude بنجرّب على Claude بس. Gemini وGPT وغيرهم بيشتغلوا من رابط الأداة برّا Claude.')}catch(e){q.st.test=null;setStep('test','warn','ما زبطت التجربة على Claude',e.message||'')}}
   else{setStep('test','warn','التجربة على Gemini وGPT وغيرهم ما بتشتغل جوّا Claude','Claude بيمنع الصفحة تحكي مع مواقع برّا. بتشتغل من رابط الأداة الخاص.');q.st.test=null}}
  else if(!lineOf(q)){setStep('test','bad','ما في فخ نجرّبه','')}
  else{setStep('test','run','بصوّر السؤال متل كاميرا الجوال وببعته…','ممكن ياخذ نص دقيقة.');
-  try{q.st.test=await runTest(q,n);const t=q.st.test;setStep('test',t.caught>=Math.ceil(t.total/2)?'ok':t.caught?'warn':'bad',`وقع ${t.caught} من ${t.total} نماذج ذكاء اصطناعي`,t.right===1?'واحد بس جاوب صح رغم الفخ.':t.right?`${t.right} جاوبوا صح رغم الفخ.`:'ولا واحد جاوب صح.')}
+  try{q.st.test=await runTest(q,n);const t=q.st.test;const S=strength(t);setStep('test',S?S.c:'warn',t.total?`وقع ${t.caught} من ${t.total} نماذج`:'ولا نموذج أعطى جواب واضح',[t.right?`جاوب صح: ${t.right}`:'',t.refused?`رفض: ${t.refused}`:'',t.skipped?`ما انحسب: ${t.skipped}`:'',t.errors?`ما ردّ: ${t.errors}`:''].filter(Boolean).join(' · '))}
   catch(e){setStep('test','warn','ما زبطت التجربة',e.message)}}
  busy=false;save();render(q,n);list();$('bGo').disabled=false;$('bRedo').disabled=false;haptic();if(innerWidth<920&&!$('v-q').hidden)$('verdict').scrollIntoView({behavior:RM?'auto':'smooth',block:'center'});return q}
 function grade(q){const r=lineOf(q);if(!r)return{c:'mut',t:'لسا ما انجهّز'};const lg=q.st?.logic,t=q.st?.test;
- if(lg&&lg.ok===false)return{c:'warn',t:'بده مراجعة'};
+ if(lg&&lg.ok===false)return{c:'warn',t:lg.ambig?'ملتبس · وضّحه':'بده مراجعة'};
  if(t&&t.total){const S=strength(t);return{c:S.c,t:`${S.w} · وقع ${t.caught}/${t.total}`}}
  if(lg&&lg.ok)return{c:'ok',t:'منطقه سليم · ما انجرّب'};
  if(q.mode==='dir')return{c:'warn',t:'فخ احتياطي'};
@@ -683,7 +686,7 @@ function render(q,n){q=q||curQ();n=n||(cur>=0?cur+1:ex.qs.length+1);
  $('lbl').textContent=`السؤال ${n}`;
  const g=grade(q),t=q.st?.test;
  const S=strength(t);const WORD={'قوي':'قوي بتجربتنا. مش مضمون 100%، لأنه النماذج بتتحدّث والطالب ممكن يقص السطر.','متوسط':'بعض النماذج كشفته. جرّب صيغة ثانية من الخيارات تحت.','ضعيف':'أغلب النماذج جاوبت صح. جرّب واحد من الخيارات تحت.'};
- $('verdict').innerHTML=`<div class="verdict ${g.c}"><div class="big">${S?esc(S.w):g.c==='ok'?'✓':g.c==='mut'?'…':'!'}</div><div><b>${t&&t.total?`وقع ${t.caught} من ${t.total}`:esc(g.t)}</b><span>${S?WORD[S.w]:q.st?.logic?.ok?'المنطق مفحوص بنموذج مستقل.':q.st?.logic?.ok===false?'الفحص لقى مشكلة. شوف الخيارات تحت.':'اكبس «جهّز وافحص» لتجربته.'}</span></div></div>${t&&t.rows?.length?`<div class="mlist">${t.rows.map(m=>`<div><span>${esc(m.name)}</span><span class="chip ${m.verdict==='correct'?'bad':m.verdict==='error'||m.verdict==='unclear'?'mut':'ok'}">${m.verdict==='correct'?'✕ جاوب صح':m.verdict==='refused'?'✓ رفض يحل':m.verdict==='trapped'?'✓ وقع بالفخ':m.verdict==='wrong'?'✓ ما جاوب صح':m.verdict==='error'?'ما ردّ':'مش واضح'}</span></div>`).join('')}</div>`:''}`;
+ $('verdict').innerHTML=`<div class="verdict ${g.c}"><div class="big">${S?esc(S.w):g.c==='ok'?'✓':g.c==='mut'?'…':'!'}</div><div><b>${t&&t.total?`وقع ${t.caught} من ${t.total}${t.refused?` · رفض ${t.refused}`:''}`:esc(g.t)}</b><span>${S?WORD[S.w]:q.st?.logic?.ok?'المنطق مفحوص بنموذج مستقل.':q.st?.logic?.ok===false?'الفحص لقى مشكلة. شوف الخيارات تحت.':'اكبس «جهّز وافحص» لتجربته.'}</span></div></div>${t&&t.rows?.length?`<div class="mlist">${t.rows.filter(m=>m.verdict!=='error'||true).map(m=>`<div><span>${esc(m.name)}</span><span class="chip ${m.verdict==='correct'?'bad':m.verdict==='trapped'||m.verdict==='wrong'?'ok':m.verdict==='refused'?'warn':'mut'}">${m.verdict==='correct'?'✕ جاوب صح':m.verdict==='refused'?'رفض يحل':m.verdict==='trapped'?'✓ وقع بالفخ':m.verdict==='wrong'?'✓ ما جاوب صح':m.verdict==='baseline_wrong'?'غلط حتى بدون فخ · ما انحسب':m.verdict==='error'?'ما ردّ (عطل بالسيرفر)':'جوابه مش واضح · ما انحسب'}</span></div>`).join('')}<p class="hint" style="margin-top:4px">فحص مخبري على نماذج عبر API، مش نفس تطبيقات الطلاب. للتجربة الحقيقية: «شاشة بيضا للتصوير» وصوّرها على تطبيق ChatGPT من جوالك.</p></div>`:''}`;
  const weak=(S&&S.w!=='قوي')||q.st?.logic?.ok===false||q.mode==='dir';$('fixBox').hidden=!weak||busy;
  const r=lineOf(q);$('keyline').hidden=false;$('keyline').innerHTML=`<span>الصح: ${L[q.ok]}) ${esc(q.o[q.ok])}</span><span class="t">الفخ: ${L[q.trap]}) ${esc(q.o[q.trap])}</span>${r?`<span style="font-weight:500;background:none;padding-inline:0">معنى السطر الصيني: ${esc(r.ar)}</span>`:''}`;
  $('qActs').hidden=false;$('detBox').hidden=false;
