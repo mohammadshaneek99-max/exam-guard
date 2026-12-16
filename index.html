@@ -170,6 +170,12 @@ nav a .n{font-weight:600;font-size:14px;color:var(--mut)}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chips button{min-height:46px;min-width:56px;border:0;border-radius:24px;padding:4px 16px;font-size:17px;background:var(--glass2);box-shadow:inset 0 0 0 1px light-dark(rgba(0,0,0,.08),rgba(255,255,255,.1))}
 .chips button[aria-pressed=true]{background:var(--blue);color:#fff}
+.dhead{position:sticky;top:-28px;z-index:2;margin:-28px -22px 0;padding:28px 22px 10px;background:inherit;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
+.dfoot{position:sticky;bottom:calc(-22px - env(safe-area-inset-bottom));margin:0 -22px calc(-22px - env(safe-area-inset-bottom));padding:12px 22px calc(16px + env(safe-area-inset-bottom));background:light-dark(rgba(248,249,252,.96),rgba(38,39,44,.96));border-top:1px solid var(--line)}
+.codeSt{margin:-4px 0 0;font-size:15.5px;font-weight:700;min-height:24px}.codeSt.ok{color:var(--ok)}.codeSt.bad{color:var(--bad)}.codeSt.wait{color:var(--mut);font-weight:500}
+input[type=date]{-webkit-appearance:none;appearance:none;display:block;width:100%;max-width:100%;min-width:0;text-align:right;line-height:1.6}
+input[type=date]::-webkit-date-and-time-value{text-align:right}
+.dlg .box label,.dlg .box input{min-width:0;max-width:100%}
 .mlist{display:grid;gap:6px;margin-top:-6px}.mlist div{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 14px;border-radius:14px;background:var(--glass2);font-weight:600;font-size:16px}
 .fix{display:grid;gap:10px;padding:16px;border-radius:22px;background:var(--warnbg);color:var(--warn)}.fix b{font-size:17px}.fix .btn{justify-content:flex-start;background:var(--glass2);color:var(--ink);text-align:start}
 #dFull{background:#fff!important;-webkit-backdrop-filter:none;backdrop-filter:none;place-items:center;padding:0;overflow:auto}
@@ -334,7 +340,8 @@ table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid var(--li
 </section>
 
 <div class="dlg" id="dSet" hidden role="dialog" aria-modal="true" aria-labelledby="hSet"><div class="box glass">
-<h2 id="hSet">بيانات الامتحان <button class="btn sm" data-close>تم</button></h2>
+<h2 id="hSet" class="dhead">الإعدادات <button class="btn sm" data-close>إغلاق</button></h2>
+<p class="hint" style="margin-top:-6px">أي تغيير بينحفظ لحاله على هالجهاز.</p>
 <div class="g2"><label>الجامعة<input id="sUni"></label><label>الكلية<input id="sCol"></label></div>
 <div class="g2"><label>المادة<input id="sSubj" list="subjList"></label><label>تاريخ الامتحان<input id="sDate" type="date"></label></div>
 <label>عنوان الامتحان<input id="sTitle"></label>
@@ -344,12 +351,13 @@ table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid var(--li
 <label style="display:flex;align-items:center;gap:10px;cursor:pointer"><input type="checkbox" id="sWarn" style="width:24px;min-height:24px;height:24px;accent-color:#0a66e8"> سطر التنبيه العربي فوق كل سؤال («امتحان جارٍ الآن...»)</label>
 <hr style="border:0;border-top:1px solid var(--line);width:100%">
 <label>رمز الدخول للفحص<input id="sCode" autocomplete="off" placeholder="مثل HU-0000"></label>
-<p class="hint" id="codeSt"></p>
+<p class="codeSt" id="codeSt"></p>
 <details class="adv"><summary>نسخة احتياطية ومسح البيانات</summary><div class="in">
 <div class="row"><button class="btn sm" id="bExp">نزّل نسخة احتياطية</button><label class="btn sm" style="cursor:pointer;position:relative">رجّع من نسخة<input id="fImp" type="file" accept=".json" style="position:absolute;opacity:0;width:1px;height:1px"></label></div>
 <button class="btn red" id="bWipe">امسح كل الأسئلة من هالجهاز</button>
 <p class="hint">إذا شغّال على كمبيوتر مشترك بالكلية، امسح البيانات لما تخلص.</p>
 </div></details>
+<div class="dfoot"><button class="btn pri big" id="bSaveSet" style="width:100%">حفظ ✓</button></div>
 </div></div>
 <datalist id="subjList"><option>مختبر الخرسانة</option><option>ميكانيكا التربة</option><option>رياضيات هندسية</option><option>مقاومة المواد</option><option>المساحة</option><option>الفيزياء</option><option>الكيمياء</option><option>مبادئ الاقتصاد</option><option>مبادئ المحاسبة</option><option>الريادة والابتكار</option><option>تطبيقات الذكاء الاصطناعي</option><option>مهارات الحاسوب</option></datalist>
 
@@ -841,11 +849,12 @@ function openDlg(id){const d=$(id);d.hidden=false;document.documentElement.class
 function closeDlg(d){d.hidden=true;if(![...document.querySelectorAll('.dlg')].some(x=>!x.hidden))document.documentElement.classList.remove('lock');if(document.fullscreenElement)document.exitFullscreen?.().catch(()=>{});const p=$(d.dataset.prev);p&&p.focus()}
 document.addEventListener('click',e=>{if(e.target.closest('[data-close]'))closeDlg(e.target.closest('.dlg'));else if(e.target.classList?.contains('dlg')&&e.target.id!=='dFull')closeDlg(e.target)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){const d=[...document.querySelectorAll('.dlg')].find(x=>!x.hidden);d&&closeDlg(d)}});
-function setFill(){$('sUni').value=ex.uni;$('sCol').value=ex.col;$('sSubj').value=ex.subj;$('sDate').value=ex.date;$('sTitle').value=ex.title;$('sDoc').value=ex.doc;$('sWarn').checked=ex.warn;$('sCode').value=code;$('logoRow').hidden=!ex.logo;$('logoPrev').src=ex.logo||''}
+function setFill(){setTimeout(async()=>{const cs=$('codeSt');if(!code){cs.className='codeSt';cs.textContent='';return}cs.className='codeSt wait';cs.textContent='عم أتأكد من الرمز…';try{const d=await api({action:'check'});cs.className='codeSt '+(d.ok?'ok':'bad');cs.textContent=d.ok?'✓ الرمز صحيح، والفحص مفعّل على هالجهاز':'✕ الرمز المحفوظ غلط'}catch(e){cs.className='codeSt';cs.textContent=''}},50);$('sUni').value=ex.uni;$('sCol').value=ex.col;$('sSubj').value=ex.subj;$('sDate').value=ex.date;$('sTitle').value=ex.title;$('sDoc').value=ex.doc;$('sWarn').checked=ex.warn;$('sCode').value=code;$('logoRow').hidden=!ex.logo;$('logoPrev').src=ex.logo||''}
 for(const[id,k]of[['sUni','uni'],['sCol','col'],['sSubj','subj'],['sDate','date'],['sTitle','title'],['sDoc','doc']])$(id).addEventListener('input',()=>{ex[k]=$(id).value;if(k==='date')ex.dateManual=ex.date!==today();save();render();list()});
 $('sWarn').addEventListener('change',()=>{ex.warn=$('sWarn').checked;save();render();list()});
-let cT=null;$('sCode').addEventListener('input',()=>{code=$('sCode').value.trim().toUpperCase();try{localStorage.setItem(CODEKEY,code)}catch(e){}clearTimeout(cT);cT=setTimeout(async()=>{if(!code){$('codeSt').textContent='';return}try{const d=await api({action:'check'});$('codeSt').textContent=d.ok?'✓ الرمز صحيح':'الرمز غلط';online=null}catch(e){$('codeSt').textContent='ما قدرت أتأكد: '+e.message}},500)});
-$('bSet').addEventListener('click',()=>openDlg('dSet'));$('bSet2').addEventListener('click',()=>openDlg('dSet'));
+let cT=null;$('sCode').addEventListener('input',()=>{code=$('sCode').value.trim().toUpperCase();try{localStorage.setItem(CODEKEY,code)}catch(e){}clearTimeout(cT);const cs=$('codeSt');cs.className='codeSt wait';cs.textContent=code?'عم أتأكد من الرمز…':'';cT=setTimeout(async()=>{if(!code){cs.textContent='';return}try{const d=await api({action:'check'});cs.className='codeSt '+(d.ok?'ok':'bad');cs.textContent=d.ok?'✓ الرمز صحيح، والفحص مفعّل على هالجهاز':'✕ الرمز غلط، جرّب مرة ثانية';online=null}catch(e){cs.className='codeSt bad';cs.textContent='ما قدرت أتأكد: '+e.message}},500)});
+$('bSet').addEventListener('click',()=>openDlg('dSet'));
+$('bSaveSet').addEventListener('click',()=>{save();render();list();closeDlg($('dSet'));toast(code?'انحفظت الإعدادات ✓':'انحفظت ✓ (بدون رمز، الفحص بالذكاء الاصطناعي مقفول)')});$('bSet2').addEventListener('click',()=>openDlg('dSet'));
 $('sLogo').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const s=Math.min(1,240/im.height);const c=document.createElement('canvas');c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);c.getContext('2d').drawImage(im,0,0,c.width,c.height);ex.logo=c.toDataURL('image/png');save();setFill();render();list()};im.src=r.result};r.readAsDataURL(f)});
 $('logoDel').addEventListener('click',()=>{ex.logo='';save();setFill();render();list()});
 $('bExp').addEventListener('click',()=>saveFile('نسخة احتياطية حارس الامتحان.json',new Blob([JSON.stringify(ex)],{type:'application/json'})));
