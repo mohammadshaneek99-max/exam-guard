@@ -550,7 +550,7 @@ const DEF={uni:'الجامعة الهاشمية',col:'الكلية التقني�
 let ex;try{ex=JSON.parse(localStorage.getItem(KEY))}catch(e){ex=null}
 if(!ex||!Array.isArray(ex.qs))ex={qs:[]};
 for(const k in DEF)if(ex[k]===undefined)ex[k]=DEF[k];
-if(!ex.date)ex.date=today();if(!ex.an)ex.an={};
+if(!ex.date||(!ex.dateManual&&ex.date!==today()))ex.date=today();if(!ex.an)ex.an={};
 ex.qs.forEach(q=>{if(!q.id)q.id=uid();if(!q.st)q.st={}});
 function uid(){return Math.random().toString(36).slice(2,10)}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(ex))}catch(e){}$('cnt').textContent=ex.qs.length?'('+ex.qs.length+')':'';$('examLine').textContent=[ex.subj,ex.title,arDate(ex.date)].filter(Boolean).join(' · ')}
@@ -842,7 +842,7 @@ function closeDlg(d){d.hidden=true;if(![...document.querySelectorAll('.dlg')].so
 document.addEventListener('click',e=>{if(e.target.closest('[data-close]'))closeDlg(e.target.closest('.dlg'));else if(e.target.classList?.contains('dlg')&&e.target.id!=='dFull')closeDlg(e.target)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){const d=[...document.querySelectorAll('.dlg')].find(x=>!x.hidden);d&&closeDlg(d)}});
 function setFill(){$('sUni').value=ex.uni;$('sCol').value=ex.col;$('sSubj').value=ex.subj;$('sDate').value=ex.date;$('sTitle').value=ex.title;$('sDoc').value=ex.doc;$('sWarn').checked=ex.warn;$('sCode').value=code;$('logoRow').hidden=!ex.logo;$('logoPrev').src=ex.logo||''}
-for(const[id,k]of[['sUni','uni'],['sCol','col'],['sSubj','subj'],['sDate','date'],['sTitle','title'],['sDoc','doc']])$(id).addEventListener('input',()=>{ex[k]=$(id).value;save();render();list()});
+for(const[id,k]of[['sUni','uni'],['sCol','col'],['sSubj','subj'],['sDate','date'],['sTitle','title'],['sDoc','doc']])$(id).addEventListener('input',()=>{ex[k]=$(id).value;if(k==='date')ex.dateManual=ex.date!==today();save();render();list()});
 $('sWarn').addEventListener('change',()=>{ex.warn=$('sWarn').checked;save();render();list()});
 let cT=null;$('sCode').addEventListener('input',()=>{code=$('sCode').value.trim().toUpperCase();try{localStorage.setItem(CODEKEY,code)}catch(e){}clearTimeout(cT);cT=setTimeout(async()=>{if(!code){$('codeSt').textContent='';return}try{const d=await api({action:'check'});$('codeSt').textContent=d.ok?'✓ الرمز صحيح':'الرمز غلط';online=null}catch(e){$('codeSt').textContent='ما قدرت أتأكد: '+e.message}},500)});
 $('bSet').addEventListener('click',()=>openDlg('dSet'));$('bSet2').addEventListener('click',()=>openDlg('dSet'));
